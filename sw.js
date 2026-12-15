@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inspection-photo-v4';
+const CACHE_NAME = 'inspection-photo-v5';
 const STATIC_ASSETS = [
   './',
   './index.html',
