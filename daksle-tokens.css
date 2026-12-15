@@ -1,0 +1,309 @@
+/* =====================================================================
+   DAKSLE 디자인 토큰 v1.0  (2026-12-15)
+   - 출처: DAKSLE MD Reader(style.rs, app.rs, render.rs)
+           DAKSLE DockFind(rust/src/ui/theme.rs, kit.rs)
+   - 뼈대: Microsoft Fluent 2  /  포인트: DAKSLE 노랑 #FFD60A
+   - 사용법: <link rel="stylesheet" href="daksle-tokens.css"> 한 줄이면
+     밝은/어두운 화면 색과 기본 부품(버튼·목록·입력칸·배지 등)이 적용됩니다.
+   - 어두운 화면: <html data-theme="dark">  /  밝은 화면: data-theme="light"
+     (아무것도 안 붙이면 Windows·브라우저 설정을 따라갑니다)
+   ===================================================================== */
+
+/* ---------- 1. 고정 값 (테마와 상관없이 같음) ---------- */
+:root {
+  /* 브랜드 */
+  --dk-brand: #FFD60A;          /* DAKSLE 노랑: 채움·막대·선으로만 */
+  --dk-ink: #1A1C20;            /* 아이콘 바탕 먹색: 노랑 위 글자색 */
+  --dk-close: #C42B1C;          /* 창 닫기 버튼(마우스 올렸을 때) */
+
+  /* 글꼴 */
+  --dk-font: "Segoe UI Variable Text", "Segoe UI", "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --dk-font-mono: "Cascadia Mono", "Consolas", "D2Coding", monospace;
+
+  /* 글자 단계 (Fluent 2): 크기 / 줄 높이 */
+  --dk-fs-title: 28px;    --dk-lh-title: 36px;     /* 화면 제목 */
+  --dk-fs-subtitle: 20px; --dk-lh-subtitle: 28px;  /* 구역 제목 */
+  --dk-fs-lead: 18px;     --dk-lh-lead: 24px;      /* 작은 제목·강조 문장 */
+  --dk-fs-body: 14px;     --dk-lh-body: 20px;      /* 본문·버튼 */
+  --dk-fs-caption: 12px;  --dk-lh-caption: 16px;   /* 보조 설명·상태 표시줄 */
+  --dk-fw-regular: 400;
+  --dk-fw-semibold: 600;
+
+  /* 간격: 4px 단위 */
+  --dk-space-1: 4px;
+  --dk-space-2: 8px;
+  --dk-space-3: 12px;
+  --dk-space-4: 16px;
+  --dk-space-5: 20px;
+  --dk-space-6: 24px;
+  --dk-space-8: 32px;
+
+  /* 모서리 */
+  --dk-radius-control: 4px;  /* 버튼·입력칸·목록 행·배지 */
+  --dk-radius-surface: 8px;  /* 카드·메뉴·대화상자·팝업 */
+  --dk-radius-pill: 999px;
+
+  /* 크기 */
+  --dk-control-h: 32px;       /* 버튼·입력칸 높이 */
+  --dk-control-h-sm: 24px;    /* 작은 버튼 */
+  --dk-nav-h: 32px;           /* 목록(트리·목차·메뉴) 한 행 */
+  --dk-titlebar-h: 40px;      /* 상단 제목 표시줄 */
+  --dk-caption-btn-w: 46px;   /* 최소화·최대화·닫기 버튼 폭 */
+  --dk-select-bar-w: 3px;     /* 선택 표시 노란 막대 */
+  --dk-select-bar-h: 16px;
+  --dk-scrollbar-w: 7px;
+
+  /* 움직임 */
+  --dk-duration: 120ms;
+  --dk-ease: cubic-bezier(0.33, 0, 0.67, 1);
+}
+
+/* ---------- 2. 밝은 화면 (기본) ---------- */
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --dk-bg: #F6F6F3;             /* 화면 바탕 */
+  --dk-surface: #FFFFFF;        /* 카드·패널 */
+  --dk-surface-alt: #F2F2EE;    /* 사이드바·도구막대 */
+  --dk-surface-hover: #EAEAE4;  /* 마우스 올림 */
+  --dk-border: #DCDCD4;
+  --dk-text: #1A1C20;
+  --dk-text-muted: #6A6D74;
+
+  --dk-accent: var(--dk-brand);       /* 노란 채움 */
+  --dk-accent-hover: #F2C700;
+  --dk-accent-soft: #FFF3BF;          /* 옅은 노란 바탕 */
+  --dk-on-accent: var(--dk-ink);      /* 노란 채움 위 글자 */
+  --dk-accent-ink: #735700;           /* '노란 계열 글자'가 필요할 때 (진한 황토) */
+  --dk-focus: #B08600;                /* 키보드 포커스 테두리 */
+  --dk-select-bar: #F2B200;           /* 밝은 화면용 선택 막대(조금 진한 노랑) */
+
+  --dk-nav-selected: rgba(0, 0, 0, 0.05);
+  --dk-nav-hover: rgba(0, 0, 0, 0.03);
+  --dk-highlight: #FFF0A0;            /* 찾기 결과 강조 */
+  --dk-highlight-current: var(--dk-brand);
+
+  --dk-danger: #C4322B;   --dk-danger-soft: #FFF0EF;
+  --dk-success: #178347;
+  --dk-warning: #A15C00;  --dk-warning-soft: #FFF6E5;
+
+  --dk-shadow-surface: 0 2px 4px rgba(0,0,0,.08), 0 8px 16px rgba(0,0,0,.08);
+}
+
+/* ---------- 3. 어두운 화면 ---------- */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --dk-bg: #121316;
+  --dk-surface: #1A1C20;
+  --dk-surface-alt: #222429;
+  --dk-surface-hover: #2C2F35;
+  --dk-border: #383B42;
+  --dk-text: #F4F4F1;
+  --dk-text-muted: #A0A3AA;
+
+  --dk-accent: var(--dk-brand);
+  --dk-accent-hover: #FFE14D;
+  --dk-accent-soft: #37300F;
+  --dk-on-accent: var(--dk-ink);
+  --dk-accent-ink: var(--dk-brand);   /* 어두운 바탕에서는 노란 글자 허용 */
+  --dk-focus: var(--dk-brand);
+  --dk-select-bar: var(--dk-brand);
+
+  --dk-nav-selected: rgba(255, 255, 255, 0.08);
+  --dk-nav-hover: rgba(255, 255, 255, 0.05);
+  --dk-highlight: rgba(255, 214, 10, 0.30);
+  --dk-highlight-current: var(--dk-brand);
+
+  --dk-danger: #FF7B72;   --dk-danger-soft: #3B2022;
+  --dk-success: #4CCB7F;
+  --dk-warning: #F6B94A;  --dk-warning-soft: #392B16;
+
+  --dk-shadow-surface: 0 2px 4px rgba(0,0,0,.35), 0 8px 16px rgba(0,0,0,.35);
+}
+
+/* data-theme이 없으면 Windows·브라우저 설정(다크 모드)을 따름 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --dk-bg: #121316; --dk-surface: #1A1C20; --dk-surface-alt: #222429;
+    --dk-surface-hover: #2C2F35; --dk-border: #383B42;
+    --dk-text: #F4F4F1; --dk-text-muted: #A0A3AA;
+    --dk-accent-hover: #FFE14D; --dk-accent-soft: #37300F;
+    --dk-accent-ink: var(--dk-brand); --dk-focus: var(--dk-brand); --dk-select-bar: var(--dk-brand);
+    --dk-nav-selected: rgba(255,255,255,.08); --dk-nav-hover: rgba(255,255,255,.05);
+    --dk-highlight: rgba(255,214,10,.30);
+    --dk-danger: #FF7B72; --dk-danger-soft: #3B2022; --dk-success: #4CCB7F;
+    --dk-warning: #F6B94A; --dk-warning-soft: #392B16;
+    --dk-shadow-surface: 0 2px 4px rgba(0,0,0,.35), 0 8px 16px rgba(0,0,0,.35);
+  }
+}
+
+/* =====================================================================
+   4. 기본 부품 (필요한 것만 class로 붙여 쓰기)
+   ===================================================================== */
+
+.dk-app {
+  margin: 0;
+  background: var(--dk-bg);
+  color: var(--dk-text);
+  font-family: var(--dk-font);
+  font-size: var(--dk-fs-body);
+  line-height: var(--dk-lh-body);
+  -webkit-font-smoothing: antialiased;
+}
+.dk-app ::selection { background: var(--dk-accent-soft); color: var(--dk-text); }
+
+/* 글자 단계 */
+.dk-title    { font-size: var(--dk-fs-title);    line-height: var(--dk-lh-title);    font-weight: var(--dk-fw-semibold); margin: 0; }
+.dk-subtitle { font-size: var(--dk-fs-subtitle); line-height: var(--dk-lh-subtitle); font-weight: var(--dk-fw-semibold); margin: 0; }
+.dk-lead     { font-size: var(--dk-fs-lead);     line-height: var(--dk-lh-lead);     font-weight: var(--dk-fw-semibold); margin: 0; }
+.dk-body     { font-size: var(--dk-fs-body);     line-height: var(--dk-lh-body); }
+.dk-caption  { font-size: var(--dk-fs-caption);  line-height: var(--dk-lh-caption);  color: var(--dk-text-muted); }
+
+/* 제목 표시줄 + DAKSLE 배지 */
+.dk-titlebar {
+  height: var(--dk-titlebar-h);
+  display: flex; align-items: center; gap: var(--dk-space-2);
+  padding-left: var(--dk-space-3);
+  background: var(--dk-surface-alt);
+  border-bottom: 1px solid var(--dk-border);
+  user-select: none;
+}
+.dk-titlebar__name { color: var(--dk-text-muted); font-size: 13px; }
+.dk-titlebar__spacer { flex: 1; }
+.dk-badge-daksle {           /* 먹색 판 + 노란 글자: 밝은/어두운 화면 공통 */
+  display: inline-flex; align-items: center; justify-content: center;
+  height: 20px; padding: 0 8px;
+  background: var(--dk-ink); color: var(--dk-brand);
+  border-radius: var(--dk-radius-control);
+  font-size: 11px; font-weight: 700; letter-spacing: .06em;
+}
+.dk-caption-btn {
+  width: var(--dk-caption-btn-w); height: var(--dk-titlebar-h);
+  border: 0; background: transparent; color: var(--dk-text);
+  display: inline-flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: background var(--dk-duration) var(--dk-ease);
+}
+.dk-caption-btn:hover { background: var(--dk-surface-hover); }
+.dk-caption-btn--close:hover { background: var(--dk-close); color: #FFFFFF; }
+
+/* 버튼 */
+.dk-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--dk-space-1);
+  height: var(--dk-control-h); padding: 0 var(--dk-space-3);
+  border-radius: var(--dk-radius-control);
+  border: 1px solid var(--dk-border);
+  background: var(--dk-surface); color: var(--dk-text);
+  font: inherit; font-weight: var(--dk-fw-semibold);
+  cursor: pointer;
+  transition: background var(--dk-duration) var(--dk-ease);
+}
+.dk-btn:hover { background: var(--dk-surface-hover); }
+.dk-btn--primary { background: var(--dk-accent); color: var(--dk-on-accent); border-color: transparent; }
+.dk-btn--primary:hover { background: var(--dk-accent-hover); }
+.dk-btn--subtle { background: transparent; border-color: transparent; }
+.dk-btn--subtle:hover { background: var(--dk-surface-hover); }
+.dk-btn--danger { background: transparent; color: var(--dk-danger); border-color: transparent; }
+.dk-btn--danger:hover { background: var(--dk-danger-soft); }
+.dk-btn--sm { height: var(--dk-control-h-sm); padding: 0 var(--dk-space-2); font-size: var(--dk-fs-caption); }
+.dk-btn:disabled { opacity: .45; cursor: default; }
+
+/* 키보드 포커스: 2px 테두리 */
+.dk-app :focus-visible { outline: 2px solid var(--dk-focus); outline-offset: 1px; }
+
+/* 입력칸 */
+.dk-input {
+  height: var(--dk-control-h); padding: 0 var(--dk-space-3);
+  border-radius: var(--dk-radius-control);
+  border: 1px solid var(--dk-border);
+  border-bottom-color: var(--dk-text-muted);
+  background: var(--dk-surface); color: var(--dk-text);
+  font: inherit; box-sizing: border-box;
+}
+.dk-input:focus { outline: none; border-bottom: 2px solid var(--dk-focus); }
+
+/* 목록 행 (트리·목차·사이드 메뉴): 선택 = 무채색 바탕 + 왼쪽 3px 노란 막대 */
+.dk-nav { display: flex; flex-direction: column; gap: 2px; padding: var(--dk-space-1); }
+.dk-nav__item {
+  position: relative;
+  display: flex; align-items: center; gap: var(--dk-space-2);
+  min-height: var(--dk-nav-h); padding: 0 var(--dk-space-3);
+  border-radius: var(--dk-radius-control);
+  color: var(--dk-text); text-decoration: none; cursor: pointer;
+}
+.dk-nav__item:hover { background: var(--dk-nav-hover); }
+.dk-nav__item[aria-current="page"],
+.dk-nav__item.is-selected { background: var(--dk-nav-selected); font-weight: var(--dk-fw-semibold); }
+.dk-nav__item[aria-current="page"]::before,
+.dk-nav__item.is-selected::before {
+  content: ""; position: absolute; left: 0; top: 50%;
+  width: var(--dk-select-bar-w); height: var(--dk-select-bar-h);
+  transform: translateY(-50%);
+  border-radius: 2px; background: var(--dk-select-bar);
+}
+
+/* 카드·패널 */
+.dk-card {
+  background: var(--dk-surface);
+  border: 1px solid var(--dk-border);
+  border-radius: var(--dk-radius-surface);
+  padding: var(--dk-space-4);
+}
+.dk-popup { /* 메뉴·대화상자 */
+  background: var(--dk-surface);
+  border: 1px solid var(--dk-border);
+  border-radius: var(--dk-radius-surface);
+  box-shadow: var(--dk-shadow-surface);
+  padding: var(--dk-space-1);
+}
+
+/* 꼬리표(상태 배지) */
+.dk-tag {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 var(--dk-space-2);
+  border-radius: var(--dk-radius-control);
+  font-size: var(--dk-fs-caption); font-weight: var(--dk-fw-semibold);
+  background: var(--dk-surface-alt); color: var(--dk-text-muted);
+}
+.dk-tag--accent  { background: var(--dk-accent-soft); color: var(--dk-accent-ink); }
+.dk-tag--danger  { background: var(--dk-danger-soft); color: var(--dk-danger); }
+.dk-tag--warning { background: var(--dk-warning-soft); color: var(--dk-warning); }
+
+/* 안내 줄 */
+.dk-notice {
+  display: flex; gap: var(--dk-space-2); align-items: flex-start;
+  padding: var(--dk-space-2) var(--dk-space-3);
+  border-radius: var(--dk-radius-control);
+  background: var(--dk-accent-soft); color: var(--dk-text);
+  border-left: var(--dk-select-bar-w) solid var(--dk-select-bar);
+}
+.dk-notice--danger { background: var(--dk-danger-soft); border-left-color: var(--dk-danger); }
+
+/* 진행 막대 */
+.dk-progress { height: 4px; border-radius: 2px; background: var(--dk-surface-hover); overflow: hidden; }
+.dk-progress > span { display: block; height: 100%; background: var(--dk-accent); }
+
+/* 본문 제목 장식 (문서형 화면) */
+.dk-doc h1 { font-size: var(--dk-fs-title); line-height: var(--dk-lh-title); margin: 0 0 var(--dk-space-4);
+  padding-bottom: var(--dk-space-2); border-bottom: 2px solid var(--dk-select-bar); }
+.dk-doc h2 { font-size: var(--dk-fs-subtitle); line-height: var(--dk-lh-subtitle); margin: var(--dk-space-6) 0 var(--dk-space-3);
+  padding-bottom: var(--dk-space-1); border-bottom: 1px solid var(--dk-border); }
+.dk-doc h3 { font-size: var(--dk-fs-lead); line-height: var(--dk-lh-lead); margin: var(--dk-space-5) 0 var(--dk-space-2); }
+.dk-doc mark { background: var(--dk-highlight); color: inherit; border-radius: 2px; }
+.dk-doc mark.is-current { background: var(--dk-highlight-current); color: var(--dk-ink); }
+.dk-doc code { font-family: var(--dk-font-mono); font-size: .95em; background: var(--dk-surface-alt);
+  padding: 1px 4px; border-radius: var(--dk-radius-control); }
+.dk-doc blockquote { margin: var(--dk-space-3) 0; padding: var(--dk-space-2) var(--dk-space-3);
+  border-left: var(--dk-select-bar-w) solid var(--dk-select-bar); background: var(--dk-surface-alt);
+  border-radius: 0 var(--dk-radius-control) var(--dk-radius-control) 0; }
+
+/* 표 */
+.dk-table { border-collapse: collapse; width: 100%; font-size: var(--dk-fs-body); }
+.dk-table th { text-align: left; font-weight: var(--dk-fw-semibold); background: var(--dk-surface-alt); }
+.dk-table th, .dk-table td { padding: var(--dk-space-2) var(--dk-space-3); border-bottom: 1px solid var(--dk-border); }
+.dk-table tbody tr:hover { background: var(--dk-nav-hover); }
+
+/* 얇은 스크롤바 (노란 기운) */
+.dk-app * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--dk-surface-alt), var(--dk-brand) 55%) transparent; }
+.dk-app ::-webkit-scrollbar { width: var(--dk-scrollbar-w); height: var(--dk-scrollbar-w); }
+.dk-app ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--dk-surface-alt), var(--dk-brand) 55%); border-radius: 4px; }
+.dk-app ::-webkit-scrollbar-track { background: transparent; }

@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""앱 아이콘 생성 (r1.3 현장 고대비형: 차콜 배경 + 안전 앰버 카메라 + 검사 체크)
+"""앱 아이콘 생성 (DAKSLE 사양서 v1.0: 먹색 바탕 + 노란 단색 그림 1개, 플랫)
 maskable 대응: 핵심 그림은 중앙 64% 안에 배치.
 사용: python3 gen_icon.py  → icon-192.png, icon-512.png
 """
 from PIL import Image, ImageDraw
 
-CHARCOAL = (31, 37, 45)     # #1F252D
-AMBER    = (245, 164, 0)    # #F5A400
-WHITE    = (255, 255, 255)
+CHARCOAL = (26, 28, 32)     # 먹색 #1A1C20
+AMBER    = (255, 214, 10)   # DAKSLE 노랑 #FFD60A
 
 def draw(size):
     S = size * 4                      # 4배로 그려서 축소(안티앨리어싱)
@@ -18,11 +17,9 @@ def draw(size):
     # 카메라 몸체 + 셔터 돌출부
     d.rounded_rectangle(r(37, 25, 63, 36), radius=3 * u, fill=AMBER)
     d.rounded_rectangle(r(20, 31, 80, 74), radius=9 * u, fill=AMBER)
-    # 렌즈 (차콜 링 → 흰 체크)
-    d.ellipse(r(34, 37, 66, 69), fill=CHARCOAL)
-    d.ellipse(r(38.5, 41.5, 61.5, 64.5), fill=AMBER)
-    d.ellipse(r(41.5, 44.5, 58.5, 61.5), fill=CHARCOAL)
-    d.line(r(44.5, 53.5, 48.5, 57.5, 55.5, 49), fill=WHITE, width=int(3.2 * u), joint='curve')
+    # 렌즈: 먹색으로 뚫고 안에 노란 체크(검사 합격) — 노랑 단색 유지
+    d.ellipse(r(35, 38, 65, 68), fill=CHARCOAL)
+    d.line(r(42.5, 53.5, 48, 59, 58, 47.5), fill=AMBER, width=int(4.2 * u), joint='curve')
     # 플래시 점
     d.ellipse(r(70, 37, 75, 42), fill=CHARCOAL)
     return im.resize((size, size), Image.LANCZOS)

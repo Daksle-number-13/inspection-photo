@@ -2,8 +2,9 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#1F252D" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F2F2EE" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#222429" media="(prefers-color-scheme: dark)" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="검사사진" />
@@ -11,9 +12,10 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>검사 사진 자동 등록 시스템</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="daksle-tokens.css?v=1">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
-<body>
+<body class="dk-app">
 
   <!-- 아이콘 스프라이트 -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -32,11 +34,9 @@
   <!-- ───── 헤더 ───── -->
   <header class="app-header">
     <div class="brand">
-      <span class="brand-mark"><svg><use href="#i-camera"/></svg></span>
-      <div class="brand-text">
-        <h1>검사 사진 등록</h1>
-        <span class="brand-sub">품질팀 현장 사진 업로드</span>
-      </div>
+      <img class="brand-logo" src="icon-192.png" alt="" width="20" height="20" />
+      <span class="dk-badge-daksle">DAKSLE</span>
+      <h1 class="brand-name">검사 사진 등록</h1>
     </div>
     <div class="header-controls">
       <button id="btn-help" class="icon-btn" aria-label="도움말" title="사용 방법">
@@ -52,7 +52,7 @@
   <main id="screen-main" class="screen active">
 
     <section class="card">
-      <div class="card-title"><span class="step">1</span><h3>검사 정보</h3></div>
+      <div class="card-title"><h3>검사 정보</h3></div>
 
       <div class="field-row">
         <div class="field">
@@ -97,10 +97,10 @@
     </section>
 
     <section class="card">
-      <div class="card-title"><span class="step">2</span><h3>사진</h3></div>
+      <div class="card-title"><h3>사진</h3></div>
 
       <div id="photo-mode-normal" class="photo-buttons">
-        <button id="btn-camera" class="photo-btn primary">
+        <button id="btn-camera" class="photo-btn">
           <svg><use href="#i-camera"/></svg>
           <span>촬영 시작</span>
         </button>
