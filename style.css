@@ -388,3 +388,29 @@ body.cam-open { overflow: hidden; }
   border: 0; border-radius: var(--dk-radius-control);
   background: transparent; color: var(--dk-brand); font-weight: var(--dk-fw-semibold);
 }
+
+/* ─── 바로 업로드 ─── */
+.auto-toggle { margin-bottom: var(--dk-space-2); min-height: 32px; font-weight: var(--dk-fw-semibold); }
+.auto-note {
+  margin-bottom: var(--dk-space-3); padding: var(--dk-space-2) var(--dk-space-3);
+  border-radius: var(--dk-radius-control);
+  border-left: var(--dk-select-bar-w) solid var(--dk-success);
+  background: var(--dk-surface-alt);
+  font-size: var(--dk-fs-caption); line-height: var(--dk-lh-caption);
+}
+.auto-note.is-warn { border-left-color: var(--dk-warning); background: var(--dk-warning-soft); color: var(--dk-warning); }
+.auto-note[hidden] { display: none; }
+.thumb-state {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: rgba(26,28,32,.45); color: #fff;
+}
+.thumb-state .loader { border-color: rgba(255,255,255,.4); border-top-color: #fff; }
+.thumb-fail {
+  position: absolute; left: var(--dk-space-1); bottom: var(--dk-space-1);
+  padding: 0 var(--dk-space-1); border-radius: var(--dk-radius-control);
+  background: var(--dk-danger); color: #fff; font-size: var(--dk-fs-caption); line-height: var(--dk-lh-caption);
+}
+.preview-thumb.is-failed { outline: 2px solid var(--dk-danger); outline-offset: -2px; }
+.cam-upload { flex: 1; font-size: var(--dk-fs-caption); color: #4CCB7F; }
+.cam-upload.is-fail { color: #FF7B72; }
+.cam-upload[hidden] { display: none; }

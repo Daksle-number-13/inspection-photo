@@ -13,7 +13,7 @@
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>검사 사진 자동 등록 시스템</title>
   <link rel="stylesheet" href="daksle-tokens.css?v=1">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body class="dk-app">
 
@@ -96,6 +96,11 @@
     <section class="card">
       <div class="card-title"><h3>사진</h3></div>
 
+      <label class="check-row auto-toggle" for="main-auto-upload">
+        <input type="checkbox" id="main-auto-upload" />
+        <span>촬영하면 바로 업로드</span>
+      </label>
+      <p id="auto-note" class="auto-note" hidden></p>
       <div id="photo-mode-normal" class="photo-buttons">
         <button id="btn-camera" class="photo-btn">
           <svg><use href="#i-camera"/></svg>
@@ -175,6 +180,12 @@
         </select>
       </div>
       <div class="field">
+        <label class="check-row" for="setting-auto-upload">
+          <input type="checkbox" id="setting-auto-upload" />
+          <span>촬영하면 바로 업로드 (업로드 위치·제품·공정·불량이 모두 입력됐을 때만)</span>
+        </label>
+      </div>
+      <div class="field">
         <label class="check-row" for="setting-save-device">
           <input type="checkbox" id="setting-save-device" />
           <span>앱 카메라로 찍은 사진을 기기에도 저장</span>
@@ -202,6 +213,7 @@
   <div id="photo-mode-camera" class="camera-overlay" style="display:none;" role="dialog" aria-label="카메라">
     <div class="cam-top">
       <span id="cam-count" class="cam-count">0장</span>
+      <span id="cam-upload" class="cam-upload" hidden></span>
       <span id="cam-info" class="cam-info"></span>
     </div>
     <div id="camera-preview-container" class="cam-view">
@@ -242,9 +254,9 @@
   </div>
 
   <footer class="app-footer">
-    검사 사진 등록 시스템 <strong>Rev1.5</strong> · 2026-12-15<br>Made by <strong>박진수_Park Jin-su</strong>
+    검사 사진 등록 시스템 <strong>Rev1.6</strong> · 2026-12-15<br>Made by <strong>박진수_Park Jin-su</strong>
   </footer>
 
-  <script type="module" src="js/main.js?v=5"></script>
+  <script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

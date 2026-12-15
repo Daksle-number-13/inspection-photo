@@ -5,11 +5,12 @@ import * as camera from './camera.js';
 import { prepareForUpload } from './image.js';
 import CloudikeUploader from '../modules/cloudike-uploader.js';
 
-export const APP_REV = 'r1.5'; // 배포 시 index.html 푸터 Rev, sw.js CACHE_NAME 함께 갱신
+export const APP_REV = 'r1.6'; // 배포 시 index.html 푸터 Rev, sw.js CACHE_NAME 함께 갱신
 
 const UPLOAD_CONCURRENCY = 5;
 const HIST_CHIPS = 5;          // 입력칸 아래 칩으로 보여줄 최근 이력 수 (전체는 자동완성)
 const UNDO_MS = 5000;
+const AUTO_CONCURRENCY = 2;     // 바로 업로드 동시 전송 수 (촬영 중 끊김 방지)
 const HIST_UI = {
   product: { input: 'input-product', list: 'dl-product', tags: 'hist-product-tags', label: '제품' },
   process: { input: 'input-process', list: 'dl-process', tags: 'hist-process-tags', label: '발생 공정' },
@@ -21,7 +22,7 @@ const ICON = id => `<svg><use href="#${id}"/></svg>`;
 // ═══════════════════════════════════════
 // 상태
 // ═══════════════════════════════════════
-/** @type {{file: File, url: string}[]} 선택된 사진 (미리보기 URL 포함) */
+/** @type {{file: File, url: string, status?: 'queued'|'uploading'|'failed', target?: {url: string, folderName: string, name: string}}[]} 선택된 사진 */
 let photos = [];
 let uploading = false;
 let viewerIndex = -1;
@@ -97,6 +98,7 @@ function updateMainState() {
   }
   const n = photos.length;
   $('upload-label').textContent = n ? `${n}장 업로드` : '업로드';
+  renderAutoNote();
   const preview = $('folder-preview');
   preview.hidden = !folder;
   if (folder) preview.querySelector('span').textContent = buildFolderName(folder);
@@ -158,8 +160,11 @@ function resetInputs() {
 // 사진 목록 / 미리보기
 // ═══════════════════════════════════════
 function addPhotos(files) {
-  for (const file of files) photos.push({ file, url: URL.createObjectURL(file) });
+  const added = files.map(file => ({ file, url: URL.createObjectURL(file) }));
+  photos.push(...added);
+  if (autoReady()) added.forEach(enqueueAuto);
   renderPreviews();
+  pumpAuto();
 }
 /** pred에 맞는 사진 제거 (URL 해제는 되돌리기 시간 이후) → 제거된 항목 반환 */
 function removePhotos(pred, { revokeNow = true } = {}) {
@@ -183,9 +188,12 @@ function renderPreviews() {
       </div>
       <div class="preview-grid">
         ${photos.map((p, i) => `
-          <div class="preview-thumb" data-view="${i}">
+          <div class="preview-thumb${p.status ? ' is-' + p.status : ''}" data-view="${i}">
             <img src="${p.url}" alt="사진 ${i + 1}" loading="lazy" decoding="async">
-            <button class="thumb-del" type="button" data-index="${i}" aria-label="사진 ${i + 1} 삭제">×</button>
+            ${p.status === 'queued' || p.status === 'uploading'
+              ? '<span class="thumb-state"><span class="loader"></span></span>'
+              : `<button class="thumb-del" type="button" data-index="${i}" aria-label="사진 ${i + 1} 삭제">×</button>`}
+            ${p.status === 'failed' ? '<span class="thumb-fail">실패</span>' : ''}
           </div>`).join('')}
       </div>`;
   }
@@ -215,7 +223,7 @@ function setCameraMode(on) {
 }
 
 function updateCameraCount() {
-  $('cam-count').textContent = `${photos.length}장`;
+  $('cam-count').textContent = `${photos.length + auto.done}장`;   // 바로 업로드로 올라간 사진 포함
   const last = photos[photos.length - 1];
   const thumb = $('cam-last-thumb');
   thumb.hidden = !last;
@@ -227,7 +235,11 @@ async function startCamera() {
   try {
     setCameraMode(true);
     const { width, height } = await camera.start($('preview-video'));
-    $('cam-info').textContent = width ? `${width}×${height}` : '';
+    const miss = store.getSettings().autoUpload ? missingRequired() : [];
+    $('cam-info').textContent = miss.length
+      ? `바로 업로드 꺼짐: ${miss.join(', ')} 미입력`
+      : `${store.getSettings().autoUpload ? '바로 업로드 켜짐 · ' : ''}${width ? `${width}×${height}` : ''}`;
+    renderAutoStatus();
   } catch (err) {
     setCameraMode(false);
     showStatus('카메라 접근 실패: ' + err.message, 'error');
@@ -254,7 +266,7 @@ async function capturePhoto() {
     const file = await camera.capture(video);
     addPhotos([file]);
     if (store.getSettings().saveToDevice) downloadBlob(file, file.name);
-    $('cam-info').textContent = `방금 촬영 ${(file.size / 1048576).toFixed(1)}MB`;
+    if (!store.getSettings().autoUpload) $('cam-info').textContent = `방금 촬영 ${(file.size / 1048576).toFixed(1)}MB`;
   } catch (err) {
     $('cam-info').textContent = '촬영 실패: ' + err.message;
   } finally {
@@ -264,10 +276,98 @@ async function capturePhoto() {
 }
 
 // ═══════════════════════════════════════
+// 바로 업로드 (촬영·선택 즉시 백그라운드 전송)
+// ═══════════════════════════════════════
+const auto = { done: 0, active: 0, seq: 0 };
+const autoBusy = () => photos.some(p => p.status === 'queued' || p.status === 'uploading');
+const missingRequired = () => [
+  ...(selectedFolder() ? [] : ['업로드 위치']),
+  ...Object.keys(HIST_UI).filter(n => !fieldValue(n)).map(n => HIST_UI[n].label),
+];
+const autoReady = () => store.getSettings().autoUpload && missingRequired().length === 0;
+
+function renderAutoNote() {
+  const on = store.getSettings().autoUpload;
+  $('main-auto-upload').checked = on;
+  const note = $('auto-note');
+  note.hidden = !on;
+  if (!on) return;
+  const miss = missingRequired();
+  note.classList.toggle('is-warn', miss.length > 0);
+  note.textContent = miss.length
+    ? `${miss.join(', ')}을(를) 입력해야 바로 업로드됩니다. 지금은 사진만 모아둡니다.`
+    : '촬영·선택하는 즉시 아래 폴더로 올라갑니다.';
+}
+
+/** 추가 시점의 폴더·입력값으로 저장 위치를 고정해서 대기열에 넣음 */
+function enqueueAuto(p) {
+  const folder = selectedFolder();
+  const ext = (p.file.name.split('.').pop() || 'jpg').toLowerCase();
+  p.status = 'queued';
+  p.target = {
+    url: folder.url,
+    folderName: buildFolderName(folder),
+    name: `${Date.now()}_${String(++auto.seq).padStart(3, '0')}.${ext}`,
+    hist: { product: fieldValue('product'), process: fieldValue('process'), defect: fieldValue('defect') },
+    folderKey: store.folderKey(folder),
+  };
+}
+
+function pumpAuto() {
+  while (auto.active < AUTO_CONCURRENCY) {
+    const p = photos.find(x => x.status === 'queued');
+    if (!p) break;
+    auto.active++;
+    p.status = 'uploading';
+    runAuto(p).finally(() => { auto.active--; pumpAuto(); });
+  }
+  renderAutoStatus();
+}
+
+async function runAuto(p) {
+  const settings = store.getSettings();
+  const uploader = new CloudikeUploader({ proxyUrl: settings.proxyUrl });
+  try {
+    const f = await prepareForUpload(p.file, settings.quality);
+    await uploader.uploadFile(f, p.target.url, p.target.folderName, p.target.name);
+    auto.done++;
+    for (const [name, v] of Object.entries(p.target.hist)) store.addHist(name, v);
+    store.saveSettings({ lastFolder: p.target.folderKey });
+    renderHist();
+    removePhotos(x => x === p);   // 올라간 사진은 목록에서 제거
+  } catch (err) {
+    p.status = 'failed';
+    p.error = err;
+    renderPreviews();
+  }
+}
+
+function renderAutoStatus() {
+  const pending = photos.filter(p => p.status === 'queued' || p.status === 'uploading').length;
+  const failed = photos.filter(p => p.status === 'failed').length;
+  const el = $('cam-upload');
+  el.hidden = !(auto.done || pending || failed);
+  el.textContent = `완료 ${auto.done}${pending ? ` · 전송 ${pending}` : ''}${failed ? ` · 실패 ${failed}` : ''}`;
+  updateCameraCount();
+  el.classList.toggle('is-fail', failed > 0);
+  if (!store.getSettings().autoUpload && !auto.done) return;
+  if (pending) showStatus(`바로 업로드 중... ${auto.done}장 완료, ${pending}장 전송 중`, 'loading');
+  else if (failed) showStatus(`바로 업로드 ${auto.done}장 완료, ${failed}장 실패. [업로드]를 누르면 실패한 사진을 다시 보냅니다.`, 'error');
+  else if (auto.done) showStatus(`바로 업로드 ${auto.done}장 완료`, 'success');
+}
+
+function setAutoUpload(on) {
+  store.saveSettings({ autoUpload: on });
+  if ($('setting-auto-upload')) $('setting-auto-upload').checked = on;
+  renderAutoNote();
+}
+
+// ═══════════════════════════════════════
 // 업로드
 // ═══════════════════════════════════════
 async function handleUpload() {
   if (uploading) return;
+  if (autoBusy()) { showStatus('바로 업로드가 진행 중입니다. 끝난 뒤 다시 눌러주세요.', 'error'); return; }
   const folder = selectedFolder();
   if (!folder) {
     showStatus(store.getFolders().length ? '업로드 위치(폴더)를 선택하세요.' : '설정에서 업로드 폴더를 먼저 등록하세요.', 'error');
@@ -296,6 +396,8 @@ async function handleUpload() {
   const product = fieldValue('product'), process = fieldValue('process'), defect = fieldValue('defect');
   const settings = store.getSettings();
   const uploader = new CloudikeUploader({ proxyUrl: settings.proxyUrl });
+  photos.forEach(p => { delete p.status; delete p.target; });
+  renderPreviews();
   const batch = photos.slice();
   const total = batch.length;
 
@@ -360,6 +462,7 @@ function renderAppSettings() {
   if ($('setting-proxy')) $('setting-proxy').value = s.proxyUrl;
   if ($('setting-quality')) $('setting-quality').value = s.quality;
   if ($('setting-save-device')) $('setting-save-device').checked = s.saveToDevice;
+  if ($('setting-auto-upload')) $('setting-auto-upload').checked = s.autoUpload;
 }
 
 function exportSettings() {
@@ -420,7 +523,7 @@ function bindEvents() {
   // 사진
   on('btn-camera', 'click', startCamera);
   on('btn-capture', 'click', capturePhoto);
-  on('btn-camera-done', 'click', () => { setCameraMode(false); hideStatus(); });
+  on('btn-camera-done', 'click', () => { setCameraMode(false); hideStatus(); renderAutoStatus(); });
   on('cam-last-thumb', 'click', () => openViewer(photos.length - 1));
   on('btn-gallery', 'click', () => { setCameraMode(false); $('file-gallery').click(); });
   on('file-gallery', 'change', e => {
@@ -433,6 +536,7 @@ function bindEvents() {
       const target = photos[Number(del.dataset.index)];
       removePhotos(p => p === target);
     } else if (e.target.closest('[data-action="clear-all"]')) {
+      if (autoBusy()) { showStatus('바로 업로드가 끝난 뒤 지울 수 있습니다.', 'error'); return; }
       const before = photos.slice();
       removePhotos(() => true, { revokeNow: false });
       showUndo(`사진 ${before.length}장을 지웠습니다.`, () => { photos = before.concat(photos); renderPreviews(); });
@@ -447,6 +551,7 @@ function bindEvents() {
   on('photo-viewer', 'click', e => { if (e.target.id === 'photo-viewer') closeViewer(); });
   on('viewer-del', 'click', () => {
     const target = photos[viewerIndex];
+    if (target?.status === 'queued' || target?.status === 'uploading') return;   // 전송 중인 사진은 삭제 불가
     removePhotos(p => p === target);
     if (photos.length === 0) closeViewer();
     else openViewer(Math.min(viewerIndex, photos.length - 1));
@@ -456,6 +561,8 @@ function bindEvents() {
   on('btn-upload', 'click', handleUpload);
   on('btn-done-continue', 'click', () => { hideStatus(); showScreen('screen-main'); startCamera(); });
   on('btn-done-ok', 'click', () => {
+    if (autoBusy()) return;
+    auto.done = 0;
     clearPhotos();
     setCameraMode(false);
     hideStatus();
@@ -494,6 +601,8 @@ function bindEvents() {
   on('setting-proxy', 'change', e => store.saveSettings({ proxyUrl: e.target.value.trim() }));
   on('setting-quality', 'change', e => store.saveSettings({ quality: e.target.value }));
   on('setting-save-device', 'change', e => store.saveSettings({ saveToDevice: e.target.checked }));
+  on('setting-auto-upload', 'change', e => setAutoUpload(e.target.checked));
+  on('main-auto-upload', 'change', e => setAutoUpload(e.target.checked));
 
   // 백업
   on('btn-export-settings', 'click', exportSettings);
@@ -504,7 +613,7 @@ function bindEvents() {
   });
 
   // 업로드 중 이탈 방지
-  window.addEventListener('beforeunload', e => { if (uploading) e.preventDefault(); });
+  window.addEventListener('beforeunload', e => { if (uploading || autoBusy()) e.preventDefault(); });
 }
 
 // ═══════════════════════════════════════
@@ -515,7 +624,7 @@ function registerSW() {
   navigator.serviceWorker.register(`sw.js?v=${APP_REV}`, { updateViaCache: 'none' }).catch(() => {});
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (!reloading && !uploading) { reloading = true; location.reload(); }
+    if (!reloading && !uploading && !autoBusy()) { reloading = true; location.reload(); }
   });
 }
 
@@ -523,6 +632,7 @@ function registerSW() {
 // 초기화
 // ═══════════════════════════════════════
 function init() {
+  store.migrateSettings();
   $('input-date').value = todayStr();
   renderHist();
   renderPreviews();

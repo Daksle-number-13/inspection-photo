@@ -12,8 +12,10 @@ const HIST_MAX = 20;
 export const DEFAULT_SETTINGS = {
   proxyUrl: 'https://corsproxy.io/?',   // CORS 프록시 접두어 ('' = 미사용)
   quality: 'original',                  // original | high | standard
-  saveToDevice: true,                   // 앱 카메라 촬영본을 기기에 다운로드 저장
+  saveToDevice: false,                  // 앱 카메라 촬영본을 기기에 다운로드 저장 (r1.6부터 기본 끔)
+  autoUpload: false,                    // 촬영하면 바로 업로드 (필수 입력이 모두 있을 때만)
 };
+const SETTINGS_SCHEMA = 2;
 
 function load(key, fallback) {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
@@ -54,6 +56,13 @@ export function removeHist(name, value) {
 export const getSettings = () => ({ ...DEFAULT_SETTINGS, ...load(KEY.settings, {}) });
 export const saveSettings = patch => save(KEY.settings, { ...getSettings(), ...patch });
 
+/** r1.6: 기기 저장 기본값 끔 → 기존 사용자도 1회 끔으로 전환 */
+export function migrateSettings() {
+  const raw = load(KEY.settings, {});
+  if (raw.schema === SETTINGS_SCHEMA) return;
+  save(KEY.settings, { ...raw, saveToDevice: false, schema: SETTINGS_SCHEMA });
+}
+
 // ── 백업 / 복원 ──
 export function exportAll() {
   return {
@@ -73,5 +82,5 @@ export function importAll(data) {
   save(KEY.product, arr(data.histProduct).filter(v => typeof v === 'string'));
   save(KEY.process, arr(data.histProcess).filter(v => typeof v === 'string'));
   save(KEY.defect,  arr(data.histDefect).filter(v => typeof v === 'string'));
-  if (data.settings && typeof data.settings === 'object') saveSettings(data.settings);
+  if (data.settings && typeof data.settings === 'object') saveSettings({ ...data.settings, schema: SETTINGS_SCHEMA });
 }
