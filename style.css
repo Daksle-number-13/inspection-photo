@@ -261,3 +261,7 @@ select {
   text-align: center; padding: var(--dk-space-5) var(--dk-space-4) var(--dk-space-8);
   font-size: var(--dk-fs-caption); line-height: var(--dk-lh-caption); color: var(--dk-text-muted);
 }
+
+/* 업로드 옵션: 체크박스 행 */
+.check-row { display: flex; align-items: center; gap: var(--dk-space-2); cursor: pointer; }
+.check-row input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 20px; accent-color: var(--dk-focus); }
