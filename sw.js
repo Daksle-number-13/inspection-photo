@@ -1,10 +1,15 @@
-const CACHE_NAME = 'inspection-photo-v6';
+const CACHE_NAME = 'inspection-photo-v7';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './daksle-tokens.css',
   './style.css',
-  './app.js',
+  './js/main.js',
+  './js/util.js',
+  './js/store.js',
+  './js/camera.js',
+  './js/image.js',
+  './modules/cloudike-uploader.js',
   './manifest.json',
   './icon-192.png',
   './icon-512.png',
