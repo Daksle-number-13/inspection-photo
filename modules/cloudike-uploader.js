@@ -12,6 +12,20 @@
 
 const DEFAULT_APOLLO = 'https://apollo.cloudike.kr/graphql';
 
+/** 네트워크 오류(TypeError: Failed to fetch)는 1회 재시도 후 단계 설명이 붙은 오류로 변환 */
+async function withRetry(fn, label) {
+  try {
+    return await fn();
+  } catch (_) {
+    await new Promise(r => setTimeout(r, 800));
+    try {
+      return await fn();
+    } catch (err) {
+      throw new Error(`${label} (${err.message})`);
+    }
+  }
+}
+
 export default class CloudikeUploader {
   /**
    * @param {Object}  [options]
@@ -43,7 +57,7 @@ export default class CloudikeUploader {
 
   /** 업로드 URL 발급 */
   async createPublicFile(hash, filePath, size) {
-    const res = await fetch(this.apolloUrl + '?o=CreatePublicFile', {
+    const res = await withRetry(() => fetch(this.apolloUrl + '?o=CreatePublicFile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -53,7 +67,7 @@ export default class CloudikeUploader {
           createPublicFile(input: $input) { url confirmUrl }
         }`
       })
-    });
+    }), '업로드 URL 발급(Cloudike 연결) 실패');
     const data = await res.json().catch(() => ({}));
     const out = data?.data?.createPublicFile;
     if (!out?.url) {
@@ -72,10 +86,20 @@ export default class CloudikeUploader {
     };
     try {
       return await fetch(uploadUrl, init);
-    } catch (err) {
-      if (!this.proxyUrl) throw new Error('파일 전송 실패: 직접 전송 차단(CORS) — 설정에서 프록시를 지정하세요');
-      return fetch(this.proxyUrl + encodeURIComponent(uploadUrl), init);
+    } catch (_) {
+      // 브라우저 직접 전송이 CORS로 차단됨 → 프록시 경유
     }
+    if (!this.proxyUrl) {
+      throw new Error('파일 전송 실패: 저장소가 직접 전송을 차단(CORS)했습니다. 설정 > 전송 프록시 주소를 지정하세요');
+    }
+    let host = this.proxyUrl;
+    try { host = new URL(this.proxyUrl).host; } catch (_) {}
+    const res = await withRetry(
+      () => fetch(this.proxyUrl + encodeURIComponent(uploadUrl), init),
+      `파일 전송 실패: 직접 전송 차단(CORS) 후 프록시(${host}) 연결도 실패 — 프록시가 요청을 거부했을 수 있습니다`
+    );
+    if (!res.ok) throw new Error(`파일 전송 실패: 프록시(${host}) 응답 HTTP ${res.status}`);
+    return res;
   }
 
   /** 단일 파일 업로드 → 저장 경로 반환 */

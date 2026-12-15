@@ -13,6 +13,7 @@
 | `js/util.js` | 공통 유틸 |
 | `modules/cloudike-uploader.js` | Cloudike 업로드 모듈 (재사용 가능) |
 | `sw.js`, `manifest.json` | PWA (오프라인 캐시, 홈 화면 설치) |
+| `proxy/` | 전용 업로드 프록시(Cloudflare Worker) 코드 · 설치 가이드 |
 
 ## 버전 올릴 때
 `js/main.js` 의 `APP_REV`, `index.html` 푸터 Rev, `sw.js` 의 `CACHE_NAME` 을 함께 갱신합니다.

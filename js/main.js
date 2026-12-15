@@ -340,7 +340,10 @@ async function handleUpload() {
   removePhotos(p => !failedFiles.has(p.file));
   const first = result.errors[0];
   const head = result.succeeded > 0 ? `${result.succeeded}/${total}장 완료.` : '업로드 실패.';
-  showStatus(`${head} 실패 ${result.failed}장이 남아 있습니다. [업로드]를 다시 누르면 실패분만 재전송합니다. (${first.index + 1}번: ${first.error.message})`, 'error');
+  const proxyHint = /corsproxy\.io/.test(settings.proxyUrl) && /프록시/.test(first.error.message)
+    ? ' ※ 무료 프록시(corsproxy.io)는 실제 배포 주소에서 차단됩니다. 설정 > 전송 프록시 주소를 사내 프록시로 바꿔주세요.'
+    : '';
+  showStatus(`${head} 실패 ${result.failed}장이 남아 있습니다. [업로드]를 다시 누르면 실패분만 재전송합니다. (${first.index + 1}번: ${first.error.message})${proxyHint}`, 'error');
 }
 
 // ═══════════════════════════════════════
