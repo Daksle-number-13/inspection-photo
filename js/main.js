@@ -5,15 +5,18 @@ import * as camera from './camera.js';
 import { prepareForUpload } from './image.js';
 import CloudikeUploader from '../modules/cloudike-uploader.js';
 
-export const APP_REV = 'r1.4'; // 배포 시 index.html 푸터 Rev, sw.js CACHE_NAME 함께 갱신
+export const APP_REV = 'r1.5'; // 배포 시 index.html 푸터 Rev, sw.js CACHE_NAME 함께 갱신
 
 const UPLOAD_CONCURRENCY = 5;
+const HIST_CHIPS = 5;          // 입력칸 아래 칩으로 보여줄 최근 이력 수 (전체는 자동완성)
+const UNDO_MS = 5000;
 const HIST_UI = {
-  product: { input: 'input-product', select: 'hist-product', tags: 'hist-product-tags' },
-  process: { input: 'input-process', select: 'hist-process', tags: 'hist-process-tags' },
-  defect:  { input: 'input-defect',  select: 'hist-defect',  tags: 'hist-defect-tags'  },
+  product: { input: 'input-product', list: 'dl-product', tags: 'hist-product-tags', label: '제품' },
+  process: { input: 'input-process', list: 'dl-process', tags: 'hist-process-tags', label: '발생 공정' },
+  defect:  { input: 'input-defect',  list: 'dl-defect',  tags: 'hist-defect-tags',  label: '불량 유형' },
 };
 const PLACEHOLDER_HTML = '<span class="preview-placeholder">사진을 촬영하거나 갤러리에서 선택하세요</span>';
+const ICON = id => `<svg><use href="#${id}"/></svg>`;
 
 // ═══════════════════════════════════════
 // 상태
@@ -21,6 +24,7 @@ const PLACEHOLDER_HTML = '<span class="preview-placeholder">사진을 촬영하�
 /** @type {{file: File, url: string}[]} 선택된 사진 (미리보기 URL 포함) */
 let photos = [];
 let uploading = false;
+let viewerIndex = -1;
 
 // ═══════════════════════════════════════
 // 공통 UI
@@ -39,6 +43,65 @@ function showStatus(msg, type = '') {
 }
 const hideStatus = () => { $('upload-status').style.display = 'none'; };
 
+function setProgress(done, total) {
+  const bar = $('upload-progress');
+  if (total == null) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.firstElementChild.style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+}
+
+/** 앱 안 안내·확인 창 (alert/confirm 대체) → 확인 시 true */
+function showDialog({ title, html, ok = '확인', cancel = null }) {
+  const dlg = $('app-dialog');
+  $('dialog-title').textContent = title;
+  $('dialog-body').innerHTML = html;
+  $('dialog-ok').textContent = ok;
+  $('dialog-cancel').hidden = !cancel;
+  if (cancel) $('dialog-cancel').textContent = cancel;
+  return new Promise(resolve => {
+    const done = v => () => { dlg.close(); resolve(v); };
+    $('dialog-ok').onclick = done(true);
+    $('dialog-cancel').onclick = done(false);
+    dlg.oncancel = e => { e.preventDefault(); done(false)(); };
+    dlg.showModal();
+  });
+}
+
+/** 되돌리기 알림: 5초 안에 [되돌리기]를 누르면 undo 실행 */
+let toastTimer = null;
+function showUndo(msg, undo) {
+  const t = $('toast');
+  $('toast-msg').textContent = msg;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  $('toast-undo').onclick = () => { t.hidden = true; clearTimeout(toastTimer); undo(); };
+  toastTimer = setTimeout(() => { t.hidden = true; }, UNDO_MS);
+}
+
+// ═══════════════════════════════════════
+// 메인 화면 상태 (누락 표시 · 업로드 버튼 · 폴더명 미리보기)
+// ═══════════════════════════════════════
+const selectedFolder = () => store.getFolders().find(f => store.folderKey(f) === $('select-folder').value);
+const fieldValue = name => $(HIST_UI[name].input).value.trim();
+
+function buildFolderName(folder) {
+  const date = $('input-date').value || todayStr();
+  return [date, folder.tag, fieldValue('product'), fieldValue('process'), fieldValue('defect')].map(safe).join('_');
+}
+
+function updateMainState() {
+  const folder = selectedFolder();
+  $('select-folder').closest('.field').classList.toggle('is-missing', !folder);
+  for (const name of Object.keys(HIST_UI)) {
+    $(HIST_UI[name].input).closest('.field').classList.toggle('is-missing', !fieldValue(name));
+  }
+  const n = photos.length;
+  $('upload-label').textContent = n ? `${n}장 업로드` : '업로드';
+  const preview = $('folder-preview');
+  preview.hidden = !folder;
+  if (folder) preview.querySelector('span').textContent = buildFolderName(folder);
+}
+
 // ═══════════════════════════════════════
 // 폴더
 // ═══════════════════════════════════════
@@ -50,36 +113,45 @@ function renderFolders() {
     ? '<li class="empty-msg">등록된 폴더가 없습니다</li>'
     : list.map(f => `
       <li class="folder-item">
+        <span class="folder-icon">${ICON('i-folder')}</span>
         <div class="folder-item-info">
-          <div class="folder-tag">🏷️ ${escHtml(f.tag)}</div>
+          <div class="folder-tag">${escHtml(f.tag)}</div>
           <div class="folder-url">${escHtml(f.url)}</div>
         </div>
-        <button class="btn-del-folder" data-key="${escHtml(store.folderKey(f))}" aria-label="삭제">🗑️</button>
+        <button class="btn-del-folder" data-key="${escHtml(store.folderKey(f))}" aria-label="${escHtml(f.tag)} 삭제">${ICON('i-trash')}</button>
       </li>`).join('');
 
   const sel = $('select-folder');
-  const prev = sel.value;
+  const prev = sel.value || store.getSettings().lastFolder || '';
   sel.innerHTML = '<option value="">— 폴더 선택 —</option>' +
     list.map(f => `<option value="${escHtml(store.folderKey(f))}">${escHtml(f.tag)}</option>`).join('');
-  // 이전 선택 유지 (삭제됐으면 해제, 폴더가 1개면 자동 선택)
+  // 이전(또는 마지막 사용) 선택 유지, 폴더가 1개면 자동 선택
   if (list.some(f => store.folderKey(f) === prev)) sel.value = prev;
   else if (list.length === 1) sel.value = store.folderKey(list[0]);
+
+  $('folder-hint').hidden = list.length > 0;
+  updateMainState();
 }
 
 // ═══════════════════════════════════════
-// 입력 이력
+// 입력 이력 (칩: 최근 5개 · 자동완성: 전체)
 // ═══════════════════════════════════════
 function renderHist() {
   for (const [name, ui] of Object.entries(HIST_UI)) {
     const hist = store.getHist(name);
-    $(ui.select).innerHTML = '<option value="">이력</option>' +
-      hist.map(v => `<option value="${escHtml(v)}">${escHtml(v)}</option>`).join('');
-    $(ui.tags).innerHTML = hist.map(v => `
+    $(ui.list).innerHTML = hist.map(v => `<option value="${escHtml(v)}"></option>`).join('');
+    $(ui.tags).innerHTML = hist.slice(0, HIST_CHIPS).map(v => `
       <span class="tag-item" data-name="${name}" data-val="${escHtml(v)}">
         ${escHtml(v)}
-        <button class="tag-del" type="button" title="삭제">×</button>
+        <button class="tag-del" type="button" aria-label="${escHtml(v)} 이력 삭제">×</button>
       </span>`).join('');
   }
+}
+
+function resetInputs() {
+  for (const ui of Object.values(HIST_UI)) $(ui.input).value = '';
+  $('input-date').value = todayStr();
+  updateMainState();
 }
 
 // ═══════════════════════════════════════
@@ -89,68 +161,102 @@ function addPhotos(files) {
   for (const file of files) photos.push({ file, url: URL.createObjectURL(file) });
   renderPreviews();
 }
-function removePhotos(pred) {
-  photos = photos.filter(p => {
-    if (pred(p)) { URL.revokeObjectURL(p.url); return false; }
-    return true;
-  });
+/** pred에 맞는 사진 제거 (URL 해제는 되돌리기 시간 이후) → 제거된 항목 반환 */
+function removePhotos(pred, { revokeNow = true } = {}) {
+  const removed = [];
+  photos = photos.filter(p => (pred(p) ? (removed.push(p), false) : true));
+  if (revokeNow) removed.forEach(p => URL.revokeObjectURL(p.url));
   renderPreviews();
+  return removed;
 }
 const clearPhotos = () => removePhotos(() => true);
 
 function renderPreviews() {
   const area = $('preview-area');
-  if (photos.length === 0) { area.innerHTML = PLACEHOLDER_HTML; return; }
-  // 대용량 사진도 가볍게: Object URL + lazy decoding (FileReader base64 변환 제거)
-  area.innerHTML = `
-    <div class="preview-header">
-      <span>${photos.length}장 선택됨</span>
-      <button class="btn-clear-all" type="button" data-action="clear-all">전체 삭제</button>
-    </div>
-    <div class="preview-grid">
-      ${photos.map((p, i) => `
-        <div class="preview-thumb">
-          <img src="${p.url}" alt="사진 ${i + 1}" loading="lazy" decoding="async">
-          <button class="thumb-del" type="button" data-index="${i}">×</button>
-        </div>`).join('')}
-    </div>`;
+  if (photos.length === 0) {
+    area.innerHTML = PLACEHOLDER_HTML;
+  } else {
+    area.innerHTML = `
+      <div class="preview-header">
+        <span>${photos.length}장 선택됨 <small>· 눌러서 크게 보기</small></span>
+        <button class="btn-clear-all" type="button" data-action="clear-all">전체 삭제</button>
+      </div>
+      <div class="preview-grid">
+        ${photos.map((p, i) => `
+          <div class="preview-thumb" data-view="${i}">
+            <img src="${p.url}" alt="사진 ${i + 1}" loading="lazy" decoding="async">
+            <button class="thumb-del" type="button" data-index="${i}" aria-label="사진 ${i + 1} 삭제">×</button>
+          </div>`).join('')}
+      </div>`;
+  }
+  updateMainState();
+  updateCameraCount();
 }
 
+// ── 크게 보기 ──
+function openViewer(i) {
+  if (!photos[i]) return;
+  viewerIndex = i;
+  $('viewer-img').src = photos[i].url;
+  $('viewer-count').textContent = `${i + 1} / ${photos.length}`;
+  if (!$('photo-viewer').open) $('photo-viewer').showModal();
+}
+const closeViewer = () => { $('photo-viewer').close(); viewerIndex = -1; };
+
 // ═══════════════════════════════════════
-// 카메라
+// 카메라 (전체화면)
 // ═══════════════════════════════════════
 function setCameraMode(on) {
   $('photo-mode-normal').style.display = on ? 'none' : 'flex';
   $('photo-mode-camera').style.display = on ? 'flex' : 'none';
+  document.body.classList.toggle('cam-open', on);
   if (!on) camera.stop($('preview-video'));
+  updateCameraCount();
+}
+
+function updateCameraCount() {
+  $('cam-count').textContent = `${photos.length}장`;
+  const last = photos[photos.length - 1];
+  const thumb = $('cam-last-thumb');
+  thumb.hidden = !last;
+  if (last) thumb.src = last.url;
 }
 
 async function startCamera() {
+  $('cam-info').textContent = '카메라 준비 중...';
   try {
     setCameraMode(true);
     const { width, height } = await camera.start($('preview-video'));
-    showStatus(`카메라가 준비되었습니다${width ? ` (${width}×${height})` : ''}`, 'success');
+    $('cam-info').textContent = width ? `${width}×${height}` : '';
   } catch (err) {
     setCameraMode(false);
     showStatus('카메라 접근 실패: ' + err.message, 'error');
   }
 }
 
+function shutterFeedback() {
+  navigator.vibrate?.(30);
+  const f = $('cam-flash');
+  f.classList.remove('on');
+  void f.offsetWidth;   // 애니메이션 재시작
+  f.classList.add('on');
+}
+
 let capturing = false;
 async function capturePhoto() {
   const video = $('preview-video');
-  if (!camera.isReady(video)) { showStatus('카메라 준비 중입니다. 잠시 기다려주세요.', 'error'); return; }
+  if (!camera.isReady(video)) { $('cam-info').textContent = '카메라 준비 중입니다. 잠시 기다려주세요.'; return; }
   if (capturing) return;
   capturing = true;
   $('btn-capture').disabled = true;
-  showStatus('촬영 중...', 'loading');
+  shutterFeedback();
   try {
     const file = await camera.capture(video);
     addPhotos([file]);
     if (store.getSettings().saveToDevice) downloadBlob(file, file.name);
-    showStatus(`${photos.length}장 촬영됨 (${(file.size / 1048576).toFixed(1)}MB)`, 'success');
+    $('cam-info').textContent = `방금 촬영 ${(file.size / 1048576).toFixed(1)}MB`;
   } catch (err) {
-    showStatus('촬영 실패: ' + err.message, 'error');
+    $('cam-info').textContent = '촬영 실패: ' + err.message;
   } finally {
     capturing = false;
     $('btn-capture').disabled = false;
@@ -162,16 +268,32 @@ async function capturePhoto() {
 // ═══════════════════════════════════════
 async function handleUpload() {
   if (uploading) return;
-  const folder = store.getFolders().find(f => store.folderKey(f) === $('select-folder').value);
-  if (!folder) { showStatus('업로드 폴더를 선택하세요.', 'error'); return; }
+  const folder = selectedFolder();
+  if (!folder) {
+    showStatus(store.getFolders().length ? '업로드 위치(폴더)를 선택하세요.' : '설정에서 업로드 폴더를 먼저 등록하세요.', 'error');
+    $('select-folder').focus();
+    return;
+  }
   if (photos.length === 0) { showStatus('사진을 먼저 선택하거나 촬영하세요.', 'error'); return; }
 
-  const date    = $('input-date').value || todayStr();
-  const product = $('input-product').value.trim();
-  const process = $('input-process').value.trim();
-  const defect  = $('input-defect').value.trim();
-  const folderName = [date, folder.tag, product, process, defect].map(safe).join('_');
+  // 빈 항목은 폴더명에 '미입력'으로 들어가므로 한 번 확인
+  const empty = Object.keys(HIST_UI).filter(n => !fieldValue(n)).map(n => HIST_UI[n].label);
+  if (empty.length) {
+    const go = await showDialog({
+      title: '비어 있는 항목이 있습니다',
+      html: `<p><strong>${empty.join(', ')}</strong> 칸이 비어 있어 폴더명에 '미입력'으로 들어갑니다.</p>
+             <p class="dialog-path">${escHtml(buildFolderName(folder))}</p>`,
+      ok: '그대로 업로드', cancel: '입력하러 가기',
+    });
+    if (!go) {
+      const first = Object.keys(HIST_UI).find(n => !fieldValue(n));
+      $(HIST_UI[first].input).focus();
+      return;
+    }
+  }
 
+  const folderName = buildFolderName(folder);
+  const product = fieldValue('product'), process = fieldValue('process'), defect = fieldValue('defect');
   const settings = store.getSettings();
   const uploader = new CloudikeUploader({ proxyUrl: settings.proxyUrl });
   const batch = photos.slice();
@@ -179,14 +301,18 @@ async function handleUpload() {
 
   uploading = true;
   $('btn-upload').disabled = true;
-  showStatus(`업로드 중... (0/${total})`, 'loading');
+  showStatus(`업로드 중... 0/${total}장`, 'loading');
+  setProgress(0, total);
 
   let result;
   try {
     result = await uploader.uploadMultiple(batch.map(p => p.file), folder.url, folderName, {
       concurrency: UPLOAD_CONCURRENCY,
       prepare: file => prepareForUpload(file, settings.quality),   // 화질 옵션(리사이즈)은 전송 직전 1장씩
-      onProgress: (done, n) => showStatus(`업로드 중... (${done}/${n})`, 'loading'),
+      onProgress: (done, n) => {
+        showStatus(`업로드 중... ${done}/${n}장 (남은 ${n - done}장)`, 'loading');
+        setProgress(done, n);
+      },
     });
   } catch (err) {
     result = { succeeded: 0, failed: total, total, errors: [{ index: 0, error: err }] };
@@ -196,15 +322,19 @@ async function handleUpload() {
   }
 
   if (result.failed === 0) {
+    setProgress(total, total);
     clearPhotos();
     for (const [name, v] of [['product', product], ['process', process], ['defect', defect]]) store.addHist(name, v);
+    store.saveSettings({ lastFolder: store.folderKey(folder) });
     renderHist();
-    $('done-filename').innerHTML = `<strong>${total}장</strong> 완료<br>📁 <code>${escHtml(folderName)}/</code>`;
-    showStatus('업로드 완료!', 'success');
-    setTimeout(() => showScreen('screen-done'), 400);
+    $('done-filename').innerHTML = `<strong>${total}장</strong> 완료<br>${ICON('i-folder')} <code>${escHtml(folderName)}/</code>`;
+    hideStatus();
+    setProgress(null);
+    setTimeout(() => showScreen('screen-done'), 300);
     return;
   }
 
+  setProgress(null);
   // 성공분은 목록에서 제거 → 재업로드 시 실패분만 전송 (중복 방지)
   const failedFiles = new Set(result.errors.map(e => e.file));
   removePhotos(p => !failedFiles.has(p.file));
@@ -216,6 +346,12 @@ async function handleUpload() {
 // ═══════════════════════════════════════
 // 설정 화면
 // ═══════════════════════════════════════
+function settingsMsg(msg) {
+  const el = $('settings-msg');
+  el.textContent = msg || '';
+  el.hidden = !msg;
+}
+
 function renderAppSettings() {
   const s = store.getSettings();
   if ($('setting-proxy')) $('setting-proxy').value = s.proxyUrl;
@@ -226,7 +362,7 @@ function renderAppSettings() {
 function exportSettings() {
   const blob = new Blob([JSON.stringify(store.exportAll(), null, 2)], { type: 'application/json' });
   downloadBlob(blob, `inspection-photo-settings_${todayStr()}.json`);
-  showStatus('설정이 다운로드되었습니다', 'success');
+  showDialog({ title: '설정 내보내기', html: '<p>설정 파일이 다운로드되었습니다.</p>' });
 }
 
 async function importSettings(file) {
@@ -235,11 +371,20 @@ async function importSettings(file) {
     renderFolders();
     renderHist();
     renderAppSettings();
-    showStatus('설정이 복원되었습니다', 'success');
+    showDialog({ title: '설정 불러오기', html: '<p>설정이 복원되었습니다.</p>' });
   } catch (err) {
-    showStatus('설정 파일 읽기 실패: ' + err.message, 'error');
+    showDialog({ title: '설정 불러오기 실패', html: `<p>${escHtml(err.message)}</p>` });
   }
 }
+
+const HELP_HTML = `
+  <ol class="help-list">
+    <li><strong>업로드 위치</strong>를 고르고 제품·공정·불량을 입력합니다. 아래 칩을 누르면 최근 값이 들어갑니다.</li>
+    <li><strong>촬영 시작</strong>으로 전체화면 카메라를 열어 연속 촬영하거나, <strong>갤러리</strong>에서 여러 장을 고릅니다.</li>
+    <li>사진을 눌러 크게 보고 흐린 사진은 지웁니다.</li>
+    <li>하단 <strong>업로드</strong>를 누릅니다. 저장될 폴더명은 버튼 위에 표시됩니다.</li>
+  </ol>
+  <p class="help-tip">일부가 실패하면 [업로드]를 다시 눌러 실패한 사진만 재전송합니다.<br>완료 후 [같은 조건으로 계속 촬영]을 누르면 입력값이 그대로 남습니다.</p>`;
 
 // ═══════════════════════════════════════
 // 이벤트 연결
@@ -247,12 +392,15 @@ async function importSettings(file) {
 function bindEvents() {
   const on = (id, ev, fn) => $(id)?.addEventListener(ev, fn);
 
-  // 이력: 드롭다운 선택 / 태그 클릭 / 태그 삭제 (이벤트 위임)
+  // 입력 변경 → 누락 표시·폴더명 미리보기 갱신
+  for (const id of ['input-date', 'select-folder', ...Object.values(HIST_UI).map(u => u.input)]) {
+    on(id, 'input', updateMainState);
+    on(id, 'change', updateMainState);
+  }
+  on('select-folder', 'change', e => { if (e.target.value) store.saveSettings({ lastFolder: e.target.value }); });
+
+  // 이력 칩: 클릭 → 입력 / × → 삭제 (이벤트 위임)
   for (const [name, ui] of Object.entries(HIST_UI)) {
-    on(ui.select, 'change', e => {
-      if (e.target.value) $(ui.input).value = e.target.value;
-      e.target.value = '';
-    });
     on(ui.tags, 'click', e => {
       const tag = e.target.closest('.tag-item');
       if (!tag) return;
@@ -261,6 +409,7 @@ function bindEvents() {
         renderHist();
       } else {
         $(ui.input).value = tag.dataset.val;
+        updateMainState();
       }
     });
   }
@@ -269,6 +418,7 @@ function bindEvents() {
   on('btn-camera', 'click', startCamera);
   on('btn-capture', 'click', capturePhoto);
   on('btn-camera-done', 'click', () => { setCameraMode(false); hideStatus(); });
+  on('cam-last-thumb', 'click', () => openViewer(photos.length - 1));
   on('btn-gallery', 'click', () => { setCameraMode(false); $('file-gallery').click(); });
   on('file-gallery', 'change', e => {
     if (e.target.files.length) addPhotos(Array.from(e.target.files));
@@ -280,40 +430,49 @@ function bindEvents() {
       const target = photos[Number(del.dataset.index)];
       removePhotos(p => p === target);
     } else if (e.target.closest('[data-action="clear-all"]')) {
-      clearPhotos();
+      const before = photos.slice();
+      removePhotos(() => true, { revokeNow: false });
+      showUndo(`사진 ${before.length}장을 지웠습니다.`, () => { photos = before.concat(photos); renderPreviews(); });
+      setTimeout(() => before.forEach(p => { if (!photos.includes(p)) URL.revokeObjectURL(p.url); }), UNDO_MS + 500);
+    } else if (e.target.closest('[data-view]')) {
+      openViewer(Number(e.target.closest('[data-view]').dataset.view));
     }
+  });
+
+  // 크게 보기
+  on('viewer-close', 'click', closeViewer);
+  on('photo-viewer', 'click', e => { if (e.target.id === 'photo-viewer') closeViewer(); });
+  on('viewer-del', 'click', () => {
+    const target = photos[viewerIndex];
+    removePhotos(p => p === target);
+    if (photos.length === 0) closeViewer();
+    else openViewer(Math.min(viewerIndex, photos.length - 1));
   });
 
   // 업로드 / 완료
   on('btn-upload', 'click', handleUpload);
+  on('btn-done-continue', 'click', () => { hideStatus(); showScreen('screen-main'); startCamera(); });
   on('btn-done-ok', 'click', () => {
     clearPhotos();
     setCameraMode(false);
     hideStatus();
+    resetInputs();
     showScreen('screen-main');
   });
 
   // 도움말
-  on('btn-help', 'click', () => alert(
-    '📸 검사 사진 등록 가이드\n\n' +
-    '1️⃣ 일시: 촬영 날짜 선택\n' +
-    '2️⃣ 위치: 업로드할 폴더 선택\n' +
-    '3️⃣ 정보: 제품명, 공정, 불량 입력\n' +
-    '4️⃣ 사진: 촬영 또는 갤러리 선택\n' +
-    '5️⃣ 업로드: ☁️ 버튼 클릭\n\n' +
-    '💡 팁: 갤러리에서는 여러 장을 한 번에 선택할 수 있습니다.\n' +
-    '💡 업로드 일부 실패 시 [업로드]를 다시 누르면 실패한 사진만 재전송됩니다.'
-  ));
+  on('btn-help', 'click', () => showDialog({ title: '사용 방법', html: HELP_HTML }));
 
   // 설정 화면
-  on('btn-settings', 'click', () => { setCameraMode(false); renderFolders(); renderAppSettings(); showScreen('screen-settings'); });
+  on('btn-settings', 'click', () => { setCameraMode(false); settingsMsg(''); renderFolders(); renderAppSettings(); showScreen('screen-settings'); });
   on('btn-back', 'click', () => showScreen('screen-main'));
   on('btn-add-folder', 'click', () => {
     const tag = $('setting-tag').value.trim();
     const url = $('setting-url').value.trim();
-    if (!tag || !url) { alert('태그명과 URL을 모두 입력하세요.'); return; }
-    try { CloudikeUploader.extractHash(url); } catch { alert('URL 형식이 올바르지 않습니다.'); return; }
-    if (!store.addFolder(tag, url)) { alert('이미 등록된 폴더입니다.'); return; }
+    if (!tag || !url) { settingsMsg('태그명과 URL을 모두 입력하세요.'); return; }
+    try { CloudikeUploader.extractHash(url); } catch { settingsMsg('URL 형식이 올바르지 않습니다. Cloudike 공유링크를 붙여 넣으세요.'); return; }
+    if (!store.addFolder(tag, url)) { settingsMsg('이미 등록된 폴더입니다.'); return; }
+    settingsMsg('');
     $('setting-tag').value = '';
     $('setting-url').value = '';
     renderFolders();
@@ -321,8 +480,11 @@ function bindEvents() {
   on('folder-list', 'click', e => {
     const btn = e.target.closest('.btn-del-folder');
     if (!btn) return;
+    const before = store.getFolders();
+    const removed = before.find(f => store.folderKey(f) === btn.dataset.key);
     store.removeFolder(btn.dataset.key);
     renderFolders();
+    showUndo(`'${removed?.tag ?? ''}' 폴더를 삭제했습니다.`, () => { store.saveFolders(before); renderFolders(); });
   });
 
   // 앱 설정 (항목이 있는 경우에만)
@@ -359,9 +521,9 @@ function registerSW() {
 // ═══════════════════════════════════════
 function init() {
   $('input-date').value = todayStr();
-  renderFolders();
   renderHist();
   renderPreviews();
+  renderFolders();
   bindEvents();
   registerSW();
 }
